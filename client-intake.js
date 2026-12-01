@@ -2,9 +2,159 @@
   const form = document.getElementById("client-intake-form");
   if (!form) return;
 
+  const { CONTACT_EMAIL, CONTACT_METHODS, normalizePreferredContact, syncNextArrowButton } = window.MarchandShared;
+  const { validateValue, setFieldError, clearFieldError } = window.MarchandValidation;
+
+  const FIELD_RULES = {
+    "client-name": {
+      type: "name",
+      required: true,
+      allowDigits: false,
+      requiredMessage: "Please enter your name.",
+    },
+    "client-phone": {
+      type: "phone",
+      required: true,
+      requiredMessage: "Please enter your phone number.",
+    },
+    "client-email": {
+      type: "email",
+      required: true,
+      requiredMessage: "Please enter your email address.",
+    },
+    "preferred-contact": {
+      type: "select",
+      required: true,
+      allowed: CONTACT_METHODS,
+      requiredMessage: "Please choose a preferred contact method.",
+    },
+    "client-age": {
+      type: "integer",
+      min: 0,
+      max: 150,
+      required: true,
+      requiredMessage: "Enter your age (a whole number between 0 and 150).",
+      rangeMessage: "Expected a whole number between 0 and 150.",
+    },
+    "personal-income": {
+      type: "currency",
+      min: 0,
+      required: true,
+      requiredMessage: "Enter your annual personal income (0 or more).",
+    },
+    "partner-name": {
+      type: "name",
+      required: true,
+      allowDigits: false,
+      requiredMessage: "Please enter your spouse's name.",
+    },
+    "partner-age": {
+      type: "integer",
+      min: 0,
+      max: 150,
+      required: true,
+      requiredMessage: "Enter your spouse's age (a whole number between 0 and 150).",
+      rangeMessage: "Expected a whole number between 0 and 150.",
+    },
+    "partner-income": {
+      type: "currency",
+      min: 0,
+      required: true,
+      requiredMessage: "Enter your spouse's annual income (0 or more).",
+    },
+    "dependant-count": {
+      type: "integer",
+      min: 0,
+      max: 12,
+      required: true,
+      requiredMessage: "Enter the number of dependants (0 to 12).",
+      rangeMessage: "Expected a whole number between 0 and 12.",
+    },
+    "debts": { type: "currency", min: 0, required: false },
+    "other-debts": { type: "currency", min: 0, required: false },
+    "existing-coverage": { type: "currency", min: 0, required: false },
+    "existing-ci": { type: "currency", min: 0, required: false },
+    "existing-disability": { type: "currency", min: 0, required: false },
+    "partner-existing-coverage": { type: "currency", min: 0, required: false },
+    "partner-existing-ci": { type: "currency", min: 0, required: false },
+    "partner-existing-disability": { type: "currency", min: 0, required: false },
+    "retirement-age": {
+      type: "integer",
+      min: 0,
+      max: 150,
+      required: true,
+      requiredMessage: "Enter a desired retirement age (0 to 150).",
+      rangeMessage: "Expected a whole number between 0 and 150.",
+    },
+    "tfsa-balance": { type: "currency", min: 0, required: false },
+    "tfsa-room": { type: "currency", min: 0, required: false },
+    "tfsa-contribution-p1": { type: "currency", min: 0, required: false },
+    "rrsp-balance": { type: "currency", min: 0, required: false },
+    "rrsp-room": { type: "currency", min: 0, required: false },
+    "rrsp-contribution-p1": { type: "currency", min: 0, required: false },
+    "nonreg-balance": { type: "currency", min: 0, required: false },
+    "nonreg-contribution-p1": { type: "currency", min: 0, required: false },
+    "partner-tfsa-balance": { type: "currency", min: 0, required: false },
+    "partner-tfsa-room": { type: "currency", min: 0, required: false },
+    "tfsa-contribution-p2": { type: "currency", min: 0, required: false },
+    "partner-rrsp-balance": { type: "currency", min: 0, required: false },
+    "partner-rrsp-room": { type: "currency", min: 0, required: false },
+    "rrsp-contribution-p2": { type: "currency", min: 0, required: false },
+    "partner-nonreg-balance": { type: "currency", min: 0, required: false },
+    "nonreg-contribution-p2": { type: "currency", min: 0, required: false },
+    "legacy-amount": { type: "currency", min: 0, required: false },
+    "real-return": {
+      type: "percent",
+      min: 0,
+      max: 30,
+      required: true,
+      requiredMessage: "Enter an estimated return rate between 0 and 30.",
+    },
+    "retirement-return": {
+      type: "percent",
+      min: 0,
+      max: 30,
+      required: true,
+      requiredMessage: "Enter a retirement return rate between 0 and 30.",
+    },
+  };
+
+  const DEP_AGE_RULE = {
+    type: "integer",
+    min: 0,
+    max: 150,
+    required: true,
+    requiredMessage: "Enter this dependant's age (a whole number between 0 and 150).",
+    rangeMessage: "Expected a whole number between 0 and 150.",
+  };
+
+  function ruleFor(control) {
+    if (!control) return null;
+    if (control.dataset?.depAge === "true") return DEP_AGE_RULE;
+    return FIELD_RULES[control.name] || null;
+  }
+
+  function validateControl(control, { showRequired = false } = {}) {
+    const rule = ruleFor(control);
+    if (!rule) return { valid: true, empty: false, value: control?.value, message: "" };
+    const result = validateValue(control.value, rule);
+    if (result.empty && !showRequired) {
+      clearFieldError(control);
+    } else {
+      setFieldError(control, result.valid ? "" : result.message);
+    }
+    return result;
+  }
+
+  function isControlValid(control) {
+    const rule = ruleFor(control);
+    if (!rule) return true;
+    return validateValue(control.value, rule).valid;
+  }
+
   const money = (value) => {
-    const n = Number(String(value ?? "").replace(/[$,\s]/g, ""));
-    return Number.isFinite(n) ? n : 0;
+    const res = validateValue(value, { type: "currency", min: 0, required: false });
+    return res.valid && res.value != null ? res.value : 0;
   };
 
   const filled = (value) => String(value ?? "").trim() !== "";
@@ -16,9 +166,11 @@
 
   const householdChosen = () => Boolean(form.querySelector('input[name="has-partner"]:checked'));
 
-  const dependantCount = () => Math.max(0, Math.min(12, Math.floor(money(form.elements["dependant-count"]?.value))));
-
-  const { CONTACT_EMAIL, CONTACT_METHODS, normalizePreferredContact, syncNextArrowButton } = window.MarchandShared;
+  const dependantCount = () => {
+    const res = validateValue(form.elements["dependant-count"]?.value, FIELD_RULES["dependant-count"]);
+    if (res.empty) return 0;
+    return res.valid ? res.value : null;
+  };
 
   // How far the client has walked. Optional money fields unlock on leave, even if blank.
   let cursor = 0;
@@ -61,6 +213,8 @@
     const wrap = document.getElementById("intake-dependant-ages");
     if (!wrap) return;
     const count = dependantCount();
+    // Preserve existing dependant age inputs if the count field currently has an invalid typo.
+    if (count === null) return;
     const existing = [...wrap.querySelectorAll("[data-dep-age]")];
     // Only rebuild when the count changes. Replacing inputs on every keystroke
     // steals focus and makes the age fields look unfillable.
@@ -80,39 +234,35 @@
       input.setAttribute("aria-label", `Age of dependant ${index + 1}`);
       label.append(input);
       wrap.append(label);
+      if (filled(input.value)) validateControl(input, { showRequired: false });
     }
   }
 
+  function stepRuleControls(step) {
+    return [...step.querySelectorAll("input, select, textarea")].filter((el) => (
+      !el.disabled
+      && el.type !== "hidden"
+      && el.name !== "bot-field"
+      && Boolean(ruleFor(el))
+    ));
+  }
+
   function stepComplete(name) {
-    if (name === "name") return filled(form.elements["client-name"]?.value);
-    if (name === "contact") {
-      return filled(form.elements["client-phone"]?.value)
-        && filled(form.elements["client-email"]?.value)
-        && CONTACT_METHODS.includes(String(form.elements["preferred-contact"]?.value ?? "").trim());
-    }
-    if (name === "age") return filled(form.elements["client-age"]?.value);
-    if (name === "income") return filled(form.elements["personal-income"]?.value);
     if (name === "household") return householdChosen();
-    if (name === "spouse") {
-      return filled(form.elements["partner-name"]?.value)
-        && filled(form.elements["partner-age"]?.value)
-        && filled(form.elements["partner-income"]?.value);
-    }
+    const el = stepEl(name);
+    if (!el) return true;
+    const controls = stepRuleControls(el);
+    if (!controls.every(isControlValid)) return false;
     if (name === "dependants") {
-      if (!filled(form.elements["dependant-count"]?.value)) return false;
       const count = dependantCount();
+      if (count === null) return false;
       if (count === 0) return true;
       const ages = [...form.querySelectorAll("[data-dep-age]")];
-      return ages.length === count && ages.every((input) => filled(input.value));
+      return ages.length === count && ages.every(isControlValid);
     }
-    if (name === "retirement") return filled(form.elements["retirement-age"]?.value);
     if (name === "returns") {
-      return filled(form.elements["real-return"]?.value)
-        && filled(form.elements["retirement-return"]?.value)
-        && filled(form.elements["province"]?.value);
+      return filled(form.elements["province"]?.value);
     }
-    // Optional clusters (debts, coverage, accounts) are complete once the client has reached them
-    // and moved on — gated by cursor, not by filled values.
     return true;
   }
 
@@ -121,8 +271,7 @@
   }
 
   function canAdvance(stepName) {
-    if (requiredGate(stepName)) return stepComplete(stepName);
-    return true;
+    return stepComplete(stepName);
   }
 
   function stepControls(step) {
@@ -275,13 +424,21 @@
   form.addEventListener("input", (event) => {
     const stepName = stepFromEventTarget(event.target);
     if (!stepName) return;
+    validateControl(event.target, { showRequired: false });
     if (stepName === "name" || stepName === "contact") syncIqLinks();
     updateVisibility();
+  });
+
+  form.addEventListener("focusout", (event) => {
+    const stepName = stepFromEventTarget(event.target);
+    if (!stepName) return;
+    validateControl(event.target, { showRequired: true });
   });
 
   form.addEventListener("change", (event) => {
     const stepName = stepFromEventTarget(event.target);
     if (!stepName) return;
+    validateControl(event.target, { showRequired: true });
     if (stepName === "name" || stepName === "contact") syncIqLinks();
     if (stepName === "household") {
       // Choosing yes/no always opens the next appropriate block.
@@ -318,14 +475,18 @@
     if (event.key === "Enter" && event.target.type !== "submit" && event.target.type !== "button" && event.target.tagName !== "TEXTAREA" && event.target.tagName !== "SELECT") {
       if (stepName === "submit") return;
       event.preventDefault();
+      const currentResult = validateControl(event.target, { showRequired: true });
       const index = controls.indexOf(event.target);
-      if (index >= 0 && index < controls.length - 1 && !canAdvance(stepName)) {
+      if (currentResult.valid && index >= 0 && index < controls.length - 1 && !canAdvance(stepName)) {
         const nextField = controls[index + 1];
         nextField.focus();
         selectIfPrefill(nextField);
         return;
       }
-      if (!canAdvance(stepName)) return;
+      if (!canAdvance(stepName)) {
+        stepRuleControls(step).forEach((control) => validateControl(control, { showRequired: true }));
+        return;
+      }
       const next = advanceFrom(stepName);
       if (next) focusStep(next);
       return;
@@ -375,13 +536,16 @@
     if (chosen) {
       form.elements["real-return"].value = String(chosen.saving);
       form.elements["retirement-return"].value = String(chosen.retirement);
+      validateControl(form.elements["real-return"], { showRequired: true });
+      validateControl(form.elements["retirement-return"], { showRequired: true });
     }
     syncProfileNote();
   });
 
   form.elements["real-return"].addEventListener("input", (event) => {
-    if (!filled(event.target.value)) return;
-    const matched = Profiles.profileForReturn(money(event.target.value));
+    const res = validateValue(event.target.value, FIELD_RULES["real-return"]);
+    if (!res.valid || res.empty) return;
+    const matched = Profiles.profileForReturn(res.value);
     if (matched) profileSelect.value = matched.key;
     syncProfileNote();
   });
@@ -417,18 +581,30 @@
     }
 
     const incomingName = incoming.get("client-name") || incoming.get("name") || iqParams?.get("name") || iqParams?.get("client-name") || "";
-    if (filled(incomingName)) form.elements["client-name"].value = incomingName.trim();
+    if (filled(incomingName)) {
+      form.elements["client-name"].value = incomingName.trim();
+      validateControl(form.elements["client-name"], { showRequired: false });
+    }
 
     const incomingPhone = incoming.get("client-phone") || incoming.get("phone") || iqParams?.get("client-phone") || iqParams?.get("phone") || "";
-    if (filled(incomingPhone)) form.elements["client-phone"].value = incomingPhone.trim();
+    if (filled(incomingPhone)) {
+      form.elements["client-phone"].value = incomingPhone.trim();
+      validateControl(form.elements["client-phone"], { showRequired: false });
+    }
 
     const incomingEmail = incoming.get("client-email") || incoming.get("email") || iqParams?.get("client-email") || iqParams?.get("email") || "";
-    if (filled(incomingEmail)) form.elements["client-email"].value = incomingEmail.trim();
+    if (filled(incomingEmail)) {
+      form.elements["client-email"].value = incomingEmail.trim();
+      validateControl(form.elements["client-email"], { showRequired: false });
+    }
 
     const incomingPreferred = normalizePreferredContact(
       incoming.get("preferred-contact") || iqParams?.get("preferred-contact")
     );
-    if (incomingPreferred) form.elements["preferred-contact"].value = incomingPreferred;
+    if (incomingPreferred) {
+      form.elements["preferred-contact"].value = incomingPreferred;
+      validateControl(form.elements["preferred-contact"], { showRequired: false });
+    }
 
     questionnaireProfile = Profiles.profileByKey(incoming.get("investor-profile"));
     if (questionnaireProfile) {
@@ -483,7 +659,7 @@
       params.set("partner-income", form.elements["partner-income"].value.trim());
     }
 
-    const count = dependantCount();
+    const count = dependantCount() ?? 0;
     params.set("dependant-count", String(count));
     [...form.querySelectorAll("[data-dep-age]")].forEach((input, index) => {
       if (index < count && filled(input.value)) params.set(`dependant-age-${index}`, input.value.trim());
@@ -551,13 +727,31 @@
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!filled(form.elements["client-name"]?.value)
-      || !stepComplete("contact")
-      || !filled(form.elements["client-age"]?.value)
-      || !filled(form.elements["personal-income"]?.value)
-      || !householdChosen()) {
-      statusEl.textContent = "Please complete the questions that have appeared so far.";
+    const visibleSteps = visibleStepNames();
+    let firstInvalid = null;
+    for (const stepName of visibleSteps) {
+      if (stepName === "submit") continue;
+      const step = stepEl(stepName);
+      if (!step) continue;
+      if (stepName === "household" && !householdChosen()) {
+        if (!firstInvalid) firstInvalid = step.querySelector('input[name="has-partner"]');
+        continue;
+      }
+      for (const control of stepRuleControls(step)) {
+        const res = validateControl(control, { showRequired: true });
+        if (!res.valid && !firstInvalid) firstInvalid = control;
+      }
+    }
+
+    if (firstInvalid || !householdChosen()) {
+      cursor = visibleSteps.length - 1;
+      updateVisibility();
+      statusEl.textContent = "Please fix the highlighted fields before submitting.";
       statusEl.className = "text-[13.5px] text-red-700";
+      if (firstInvalid) {
+        firstInvalid.focus();
+        firstInvalid.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
 

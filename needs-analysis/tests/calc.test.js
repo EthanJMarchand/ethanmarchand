@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { canadaInflation } from "../data/inflation-canada.js";
 import { cppAmounts } from "../data/cpp-amounts.js";
 import { oasAmounts } from "../data/oas-amounts.js";
@@ -1064,6 +1065,86 @@ test("a non-registered cost base lowers the gain taxed at death and on withdrawa
   const mostlyBasis = projectPortfolio({ ...base, nonRegAcbOpening: 450000 }).rows[0];
   assert.ok(mostlyBasis.tax < allGain.tax);
   assert.equal(mostlyBasis.nonRegGainAtDeath, 50000);
+});
+
+const require = createRequire(import.meta.url);
+const validation = require("../../assets/js/field-validation.js");
+
+test("integer validation rejects words, letters, decimals, and out-of-range ages", () => {
+  const rule = { type: "integer", min: 0, max: 150, required: true };
+  assert.equal(validation.validateValue("42", rule).valid, true);
+  assert.equal(validation.validateValue("42", rule).value, 42);
+  assert.equal(validation.validateValue("0", rule).valid, true);
+  assert.equal(validation.validateValue("150", rule).valid, true);
+
+  const yes = validation.validateValue("Yes", rule);
+  assert.equal(yes.valid, false);
+  assert.match(yes.message, /0 and 150/);
+
+  assert.equal(validation.validateValue("42a", rule).valid, false);
+  assert.equal(validation.validateValue("-1", rule).valid, false);
+  assert.equal(validation.validateValue("151", rule).valid, false);
+  const dec = validation.validateValue("42.5", rule);
+  assert.equal(dec.valid, false);
+  assert.match(dec.message, /whole number/i);
+  assert.equal(validation.validateValue("", rule).valid, false);
+  assert.equal(validation.validateValue("", { ...rule, required: false }).valid, true);
+});
+
+test("currency validation accepts formatted dollars and rejects bad characters or negatives", () => {
+  const rule = { type: "currency", min: 0, required: false };
+  assert.equal(validation.validateValue("$95,000", rule).value, 95000);
+  assert.equal(validation.validateValue("95000.50", rule).value, 95000.5);
+  assert.equal(validation.validateValue("0", rule).value, 0);
+  assert.equal(validation.validateValue("", rule).valid, true);
+
+  assert.equal(validation.validateValue("Yes", rule).valid, false);
+  assert.equal(validation.validateValue("95000a", rule).valid, false);
+  assert.equal(validation.validateValue("95k", rule).valid, false);
+  assert.equal(validation.validateValue("100..5", rule).valid, false);
+  assert.equal(validation.validateValue("$100$", rule).valid, false);
+  const neg = validation.validateValue("-500", rule);
+  assert.equal(neg.valid, false);
+  assert.match(neg.message, /negative|0 or more/i);
+});
+
+test("percent validation rejects % sign, letters, and out-of-range rates", () => {
+  const rule = { type: "percent", min: 0, max: 30, required: true };
+  assert.equal(validation.validateValue("5", rule).value, 5);
+  assert.equal(validation.validateValue("4.25", rule).value, 4.25);
+
+  const withSign = validation.validateValue("5%", rule);
+  assert.equal(withSign.valid, false);
+  assert.match(withSign.message, /%/);
+
+  assert.equal(validation.validateValue("Yes", rule).valid, false);
+  assert.equal(validation.validateValue("-2", rule).valid, false);
+  assert.equal(validation.validateValue("50", rule).valid, false);
+});
+
+test("phone, email, and name validation catch typos and accept valid Canadian entries", () => {
+  assert.equal(validation.validatePhone("780-555-0142", { required: true }).valid, true);
+  assert.equal(validation.validatePhone("(780) 555-0142", { required: true }).valid, true);
+  assert.equal(validation.validatePhone("+1 780 555 0142", { required: true }).valid, true);
+  assert.equal(validation.validatePhone("Yes", { required: true }).valid, false);
+  assert.equal(validation.validatePhone("780-555", { required: true }).valid, false);
+
+  assert.equal(validation.validateEmail("alex.morgan@example.ca", { required: true }).valid, true);
+  assert.equal(validation.validateEmail("not-an-email", { required: true }).valid, false);
+  assert.equal(validation.validateEmail("alex @example.ca", { required: true }).valid, false);
+
+  assert.equal(validation.validateName("Élodie O'Brien-Tremblay", { required: true }).valid, true);
+  assert.equal(validation.validateName("42", { required: true }).valid, false);
+  assert.equal(validation.validateName("Alex123", { required: true }).valid, false);
+  assert.equal(validation.validateName("Person 1", { required: false, allowDigits: true }).valid, true);
+});
+
+test("tfsaRoomEarned supports ages up to 150", () => {
+  const senior = tfsaRoomEarned({ age: 125, taxYear: 2026, annualLimits: tfsaAnnualLimits });
+  assert.equal(senior.firstYear, 2009);
+  assert.equal(senior.total, 109000);
+  const tooOld = tfsaRoomEarned({ age: 151, taxYear: 2026, annualLimits: tfsaAnnualLimits });
+  assert.equal(tooOld.total, 0);
 });
 
 if (failed > 0) {

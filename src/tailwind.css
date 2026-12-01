@@ -171,6 +171,40 @@ html { scroll-behavior: smooth; }
 input[type=radio], input[type=checkbox] { accent-color: #0d232a; width: 16px; height: 16px; }
 input:focus, select:focus, textarea:focus { outline: none; border-color: #618986; box-shadow: 0 0 0 3px rgba(97, 137, 134, 0.22); }
 
+/* Live form validation (Client Intake + Financial Plan) */
+input.field-invalid,
+select.field-invalid,
+textarea.field-invalid,
+.intake-person-2 input.field-invalid,
+.intake-person-2 select.field-invalid,
+body.needs-worksheet input.field-invalid,
+body.needs-worksheet select.field-invalid {
+  border-color: #dc2626 !important;
+  background-color: #fef2f2 !important;
+  color: #7f1d1d;
+}
+input.field-invalid:focus,
+select.field-invalid:focus,
+textarea.field-invalid:focus,
+.intake-person-2 input.field-invalid:focus,
+.intake-person-2 select.field-invalid:focus,
+body.needs-worksheet input.field-invalid:focus,
+body.needs-worksheet select.field-invalid:focus {
+  border-color: #b91c1c !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22) !important;
+}
+.field-error {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: #b91c1c;
+}
+@media print {
+  .field-error { display: none !important; }
+}
+
 /* Range sliders (TFSA calculator), styled to match the site's gold / navy palette */
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; background: #d5dedc; outline: none; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #618986; border: 3px solid #0d232a; cursor: pointer; }
@@ -416,6 +450,18 @@ body.needs-worksheet .plan-step-pill.is-active:hover {
   color: #ffffff;
 }
 body.needs-worksheet .plan-step-pill.is-active::before { background: #618986; }
+body.needs-worksheet .plan-step-pill.is-error {
+  border-color: #dc2626;
+  background: #fef2f2;
+  color: #991b1b;
+}
+body.needs-worksheet .plan-step-pill.is-error::before { background: #dc2626; }
+body.needs-worksheet .plan-step-pill.is-active.is-error {
+  border-color: #b91c1c;
+  background: #991b1b;
+  color: #ffffff;
+}
+body.needs-worksheet .plan-step-pill.is-active.is-error::before { background: #fecaca; }
 @media (max-width: 767px) {
   body.needs-worksheet .plan-step-list { display: none; }
 }

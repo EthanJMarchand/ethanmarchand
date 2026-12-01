@@ -47,8 +47,228 @@ const inflationHistory = trailingAverage(canadaInflation.annualPercent, 100);
 const defaultInflation = roundPercent(inflationHistory.average);
 
 const investorProfiles = window.MarchandInvestorProfiles;
+const { validateValue, setFieldError, clearFieldError } = window.MarchandValidation;
 let questionnaireProfile = null;
 let defaultProfileNote = "";
+
+const AGE_RULE = {
+  type: "integer",
+  min: 0,
+  max: 150,
+  required: false,
+  rangeMessage: "Expected a whole number between 0 and 150.",
+};
+const CURRENCY_RULE = { type: "currency", min: 0, required: false };
+const RATE_RULE = { type: "percent", min: 0, max: 30, required: false };
+const PERCENT_RULE = { type: "percent", min: 0, max: 100, required: false };
+
+const FIELD_RULES = {
+  "meeting-date": { type: "date", required: false },
+  "client-phone": { type: "phone", required: false },
+  "client-email": { type: "email", required: false },
+  "client-age": AGE_RULE,
+  "retirement-age": AGE_RULE,
+  "personal-income": CURRENCY_RULE,
+  "partner-age": AGE_RULE,
+  "partner-income": CURRENCY_RULE,
+  "dependant-count": {
+    type: "integer",
+    min: 0,
+    max: 12,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 12.",
+  },
+  "planned-children": {
+    type: "integer",
+    min: 0,
+    max: 12,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 12.",
+  },
+  "death-age": AGE_RULE,
+  "partner-death-age": AGE_RULE,
+  "replacement-ratio": PERCENT_RULE,
+  "income-years": {
+    type: "integer",
+    min: 0,
+    max: 100,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 100.",
+  },
+  "debts": CURRENCY_RULE,
+  "mortgage-years": {
+    type: "integer",
+    min: 0,
+    max: 50,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 50.",
+  },
+  "other-debts": CURRENCY_RULE,
+  "final-expenses": CURRENCY_RULE,
+  "education-amount": CURRENCY_RULE,
+  "existing-coverage": CURRENCY_RULE,
+  "partner-existing-coverage": CURRENCY_RULE,
+  "assets-at-death": CURRENCY_RULE,
+  "corporate-coverage": CURRENCY_RULE,
+  "corporate-acb": CURRENCY_RULE,
+  "partner-corporate-coverage": CURRENCY_RULE,
+  "partner-corporate-acb": CURRENCY_RULE,
+  "future-mortgage": CURRENCY_RULE,
+  "years-until-purchase": {
+    type: "integer",
+    min: 0,
+    max: 50,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 50.",
+  },
+  "future-amortization": {
+    type: "integer",
+    min: 1,
+    max: 50,
+    required: false,
+    rangeMessage: "Expected a whole number between 1 and 50.",
+  },
+  "existing-disability": CURRENCY_RULE,
+  "existing-ci": CURRENCY_RULE,
+  "partner-existing-disability": CURRENCY_RULE,
+  "partner-existing-ci": CURRENCY_RULE,
+  "disability-ratio": {
+    type: "percent",
+    min: 0,
+    max: DISABILITY_CAP_PERCENT,
+    required: false,
+    rangeMessage: `Expected a number between 0 and ${DISABILITY_CAP_PERCENT} (maximum ${DISABILITY_CAP_PERCENT}% of earned income).`,
+  },
+  "disability-months": {
+    type: "integer",
+    min: 0,
+    max: 600,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 600.",
+  },
+  "ci-ratio": PERCENT_RULE,
+  "ci-months": {
+    type: "integer",
+    min: 0,
+    max: 120,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 120.",
+  },
+  "child-life": CURRENCY_RULE,
+  "child-ci": CURRENCY_RULE,
+  "income-history": CURRENCY_RULE,
+  "canada-years": {
+    type: "integer",
+    min: 0,
+    max: 47,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 47.",
+  },
+  "cpp-annual": CURRENCY_RULE,
+  "oas-annual": CURRENCY_RULE,
+  "partner-income-history": CURRENCY_RULE,
+  "partner-canada-years": {
+    type: "integer",
+    min: 0,
+    max: 47,
+    required: false,
+    rangeMessage: "Expected a whole number between 0 and 47.",
+  },
+  "partner-cpp": CURRENCY_RULE,
+  "partner-oas": CURRENCY_RULE,
+  "legacy-amount": CURRENCY_RULE,
+  "desired-income": CURRENCY_RULE,
+  "inflation-rate": RATE_RULE,
+  "tfsa-balance": CURRENCY_RULE,
+  "tfsa-room": CURRENCY_RULE,
+  "rrsp-balance": CURRENCY_RULE,
+  "rrsp-room": CURRENCY_RULE,
+  "nonreg-balance": CURRENCY_RULE,
+  "nonreg-acb": CURRENCY_RULE,
+  "other-assets": CURRENCY_RULE,
+  "partner-tfsa-balance": CURRENCY_RULE,
+  "partner-tfsa-room": CURRENCY_RULE,
+  "partner-rrsp-balance": CURRENCY_RULE,
+  "partner-rrsp-room": CURRENCY_RULE,
+  "partner-nonreg-balance": CURRENCY_RULE,
+  "partner-nonreg-acb": CURRENCY_RULE,
+  "partner-other-assets": CURRENCY_RULE,
+  "real-return": RATE_RULE,
+  "other-return": RATE_RULE,
+  "retirement-return": RATE_RULE,
+  "tfsa-contribution": CURRENCY_RULE,
+  "rrsp-contribution": CURRENCY_RULE,
+  "nonreg-contribution": CURRENCY_RULE,
+  "estate-value": CURRENCY_RULE,
+  "independence-age": AGE_RULE,
+  "retirement-replacement": PERCENT_RULE,
+};
+
+function ruleFor(el) {
+  if (!el) return null;
+  if (el.dataset?.depAge === "true") return AGE_RULE;
+  return FIELD_RULES[el.id] || null;
+}
+
+function validateField(el) {
+  const rule = ruleFor(el);
+  if (!rule) return { valid: true, empty: false, value: el?.value, message: "" };
+  const result = validateValue(el.value, rule);
+  setFieldError(el, result.valid ? "" : result.message);
+  return result;
+}
+
+function clearAllFieldErrors() {
+  document.querySelectorAll("#worksheet input, #worksheet select").forEach((el) => {
+    clearFieldError(el);
+  });
+}
+
+function validateAllFields() {
+  document.querySelectorAll("#worksheet input, #worksheet select").forEach((el) => {
+    if (ruleFor(el)) validateField(el);
+  });
+}
+
+function isFieldActive(el) {
+  if (!el) return false;
+  if (el.closest(".hidden")) return false;
+  const step = el.closest("[data-step]");
+  if (step && !stepInScope(step)) return false;
+  return true;
+}
+
+function activeInvalidCount() {
+  return [...document.querySelectorAll("#worksheet .field-invalid")].filter(isFieldActive).length;
+}
+
+function safeMoney(id) {
+  const el = $(id);
+  if (!el) return 0;
+  const res = validateValue(el.value, ruleFor(el) || CURRENCY_RULE);
+  return res.valid && res.value != null ? res.value : 0;
+}
+
+function safeInt(id, fallback = 0) {
+  const el = $(id);
+  if (!el) return fallback;
+  const res = validateValue(el.value, ruleFor(el) || AGE_RULE);
+  return res.valid && res.value != null ? res.value : fallback;
+}
+
+function safeIntOrNull(id) {
+  const el = $(id);
+  if (!el) return null;
+  const res = validateValue(el.value, ruleFor(el) || AGE_RULE);
+  return res.valid && !res.empty ? res.value : null;
+}
+
+function safePercent(id) {
+  const el = $(id);
+  if (!el) return 0;
+  const res = validateValue(el.value, ruleFor(el) || PERCENT_RULE);
+  return res.valid && res.value != null ? res.value : 0;
+}
 
 function todayISO() {
   const date = new Date();
@@ -58,7 +278,7 @@ function todayISO() {
 }
 
 function rateFrom(id) {
-  return readMoney($(id).value) / 100;
+  return safePercent(id) / 100;
 }
 
 function blank(id) {
@@ -90,10 +310,16 @@ function longDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-CA", { year: "numeric", month: "long", day: "numeric" });
 }
 
+function dependantCountOrNull() {
+  const res = validateValue($("dependant-count").value, FIELD_RULES["dependant-count"]);
+  if (res.empty) return 0;
+  return res.valid ? res.value : null;
+}
+
 function dependantCount() {
-  const raw = $("dependant-count").value.trim();
-  if (raw === "") return 0;
-  return Math.max(0, Math.min(12, Math.floor(readMoney(raw))));
+  const count = dependantCountOrNull();
+  if (count !== null) return count;
+  return $("dependant-ages").querySelectorAll("[data-dep-age]").length;
 }
 
 function dependantField(index, value) {
@@ -101,6 +327,7 @@ function dependantField(index, value) {
   label.className = "block text-sm font-medium";
   label.textContent = `Dependant ${index + 1} age`;
   const input = document.createElement("input");
+  input.id = `dependant-age-${index}`;
   input.className =
     "mt-1 w-full rounded-sm border border-line bg-paperdim px-3.5 py-2.5 text-sm";
   input.inputMode = "numeric";
@@ -112,14 +339,18 @@ function dependantField(index, value) {
 }
 
 function ensureDependantInputs() {
-  const count = dependantCount();
+  const count = dependantCountOrNull();
   const list = $("dependant-ages");
   const existing = [...list.querySelectorAll("[data-dep-age]")];
-  if (existing.length === count) return existing;
+  // Preserve existing dependant age inputs while the count field has a typo.
+  if (count === null || existing.length === count) return existing;
   const ages = existing.map((input) => input.value);
   list.replaceChildren();
   for (let index = 0; index < count; index += 1) {
-    list.append(dependantField(index, ages[index] ?? ""));
+    const label = dependantField(index, ages[index] ?? "");
+    list.append(label);
+    const input = label.querySelector("[data-dep-age]");
+    if (input && input.value.trim() !== "") validateField(input);
   }
   return [...list.querySelectorAll("[data-dep-age]")];
 }
@@ -128,11 +359,10 @@ function agesFromDom() {
   const ages = [];
   let invalid = false;
   for (const input of document.querySelectorAll("[data-dep-age]")) {
-    const raw = input.value.trim();
-    if (raw === "") continue;
-    const age = Number(raw);
-    if (!Number.isFinite(age) || age < 0 || age > 120) invalid = true;
-    else ages.push(age);
+    const res = validateValue(input.value, AGE_RULE);
+    if (res.empty) continue;
+    if (!res.valid) invalid = true;
+    else ages.push(res.value);
   }
   return { ages, invalid };
 }
@@ -198,8 +428,13 @@ function renderStepList(steps, index) {
   }
   [...list.querySelectorAll(".plan-step-pill")].forEach((pill, position) => {
     const active = position === index;
+    const stepNode = steps[position];
+    const hasError = Boolean(
+      stepNode && [...stepNode.querySelectorAll(".field-invalid")].some(isFieldActive),
+    );
     pill.classList.toggle("is-active", active);
-    pill.classList.toggle("is-done", !active && visitedSteps.has(pill.dataset.go));
+    pill.classList.toggle("is-done", !active && !hasError && visitedSteps.has(pill.dataset.go));
+    pill.classList.toggle("is-error", hasError);
     if (active) pill.setAttribute("aria-current", "step");
     else pill.removeAttribute("aria-current");
   });
@@ -529,34 +764,31 @@ function applyNames() {
 }
 
 function householdIncome() {
-  const personal = readMoney($("personal-income").value);
-  const partner = hasPartner() ? readMoney($("partner-income").value) : 0;
+  const personal = safeMoney("personal-income");
+  const partner = hasPartner() ? safeMoney("partner-income") : 0;
   return personal + partner;
 }
 
 function inflationPercent() {
-  return readMoney($("inflation-rate").value);
+  return safePercent("inflation-rate");
 }
 
 function ageOrNull(id) {
-  if (blank(id)) return null;
-  const age = readMoney($(id).value);
-  if (age < 0 || age > 120) return null;
-  return age;
+  return safeIntOrNull(id);
 }
 
 function registeredTotals() {
   const partner = hasPartner();
-  const tfsaBalance = readMoney($("tfsa-balance").value) + (partner ? readMoney($("partner-tfsa-balance").value) : 0);
-  const rrspBalance = readMoney($("rrsp-balance").value) + (partner ? readMoney($("partner-rrsp-balance").value) : 0);
-  const other = readMoney($("other-assets").value) + (partner ? readMoney($("partner-other-assets").value) : 0);
-  const nonReg = readMoney($("nonreg-balance").value) + (partner ? readMoney($("partner-nonreg-balance").value) : 0);
-  const clientTfsaEntered = readMoney($("tfsa-room").value);
-  const partnerTfsaEntered = partner ? readMoney($("partner-tfsa-room").value) : 0;
+  const tfsaBalance = safeMoney("tfsa-balance") + (partner ? safeMoney("partner-tfsa-balance") : 0);
+  const rrspBalance = safeMoney("rrsp-balance") + (partner ? safeMoney("partner-rrsp-balance") : 0);
+  const other = safeMoney("other-assets") + (partner ? safeMoney("partner-other-assets") : 0);
+  const nonReg = safeMoney("nonreg-balance") + (partner ? safeMoney("partner-nonreg-balance") : 0);
+  const clientTfsaEntered = safeMoney("tfsa-room");
+  const partnerTfsaEntered = partner ? safeMoney("partner-tfsa-room") : 0;
   const clientTfsaRoom = roomWithinLifetime(clientTfsaEntered, "client-age");
   const partnerTfsaRoom = partner ? roomWithinLifetime(partnerTfsaEntered, "partner-age") : 0;
-  const clientRrspRoom = readMoney($("rrsp-room").value);
-  const partnerRrspRoom = partner ? readMoney($("partner-rrsp-room").value) : 0;
+  const clientRrspRoom = safeMoney("rrsp-room");
+  const partnerRrspRoom = partner ? safeMoney("partner-rrsp-room") : 0;
   const tfsaRoom = clientTfsaRoom + partnerTfsaRoom;
   const rrspRoom = clientRrspRoom + partnerRrspRoom;
   return {
@@ -581,7 +813,7 @@ function roomWithinLifetime(entered, ageId) {
 }
 
 function retirementTarget(years) {
-  const entered = readMoney($("desired-income").value);
+  const entered = safeMoney("desired-income");
   const inflation = inflationPercent();
   return { entered, today: entered, nominal: inflate(entered, inflation, years), years, inflation };
 }
@@ -594,17 +826,15 @@ function expectancyAge(sexId = "client-sex") {
 }
 
 function earningsForCpp(historyId, incomeId) {
-  return blank(historyId) ? readMoney($(incomeId).value) : readMoney($(historyId).value);
+  return blank(historyId) ? safeMoney(incomeId) : safeMoney(historyId);
 }
 
 function incomeYearsChosen() {
-  return Math.max(0, readMoney($("income-years").value));
+  return safeInt("income-years", 0);
 }
 
 function retirementAgeValue() {
-  if (blank("retirement-age")) return null;
-  const age = readMoney($("retirement-age").value);
-  return Number.isFinite(age) ? age : null;
+  return safeIntOrNull("retirement-age");
 }
 
 // The spouse retires in the same calendar year as Person 1, as in the retirement plan.
@@ -624,9 +854,7 @@ function incomeYearsForAge(age) {
 }
 
 function deathAgeValue(id = "death-age") {
-  if (blank(id)) return null;
-  const age = readMoney($(id).value);
-  return Number.isFinite(age) ? age : null;
+  return safeIntOrNull(id);
 }
 
 function chartUntil(currentAge, deathAgeId = "death-age") {
@@ -636,14 +864,21 @@ function chartUntil(currentAge, deathAgeId = "death-age") {
 }
 
 function applySuggestions() {
-  if (!dirty.deathAge) $("death-age").value = String(expectancyAge());
-  if (hasPartner() && !dirty.partnerDeathAge) $("partner-death-age").value = String(expectancyAge("partner-sex"));
+  if (!dirty.deathAge) {
+    $("death-age").value = String(expectancyAge());
+    clearFieldError($("death-age"));
+  }
+  if (hasPartner() && !dirty.partnerDeathAge) {
+    $("partner-death-age").value = String(expectancyAge("partner-sex"));
+    clearFieldError($("partner-death-age"));
+  }
   const currentAge = ageOrNull("client-age");
-  const retirementAge = blank("retirement-age") ? null : readMoney($("retirement-age").value);
+  const retirementAge = retirementAgeValue();
   // CPP builds until the person stops working, at most 70. OAS residence counts to 65.
   const clientStopAge = Math.min(70, retirementAge ?? 65);
   if (!dirty.canadaYears && currentAge != null) {
     $("canada-years").value = String(residenceYearsFromAge(65));
+    clearFieldError($("canada-years"));
   }
   if (!dirty.cpp) {
     $("cpp-annual").value = moneyInput(estimateCpp(
@@ -652,15 +887,18 @@ function applySuggestions() {
       maxAnnualCpp(),
       cppCareerShare(clientStopAge),
     ));
+    clearFieldError($("cpp-annual"));
   }
   if (!dirty.oas) {
-    $("oas-annual").value = moneyInput(estimateOas(readMoney($("canada-years").value), maxAnnualOas(65)));
+    $("oas-annual").value = moneyInput(estimateOas(safeInt("canada-years", 0), maxAnnualOas(65)));
+    clearFieldError($("oas-annual"));
   }
   if (hasPartner()) {
     const partnerAge = ageOrNull("partner-age");
     const partnerStopAge = Math.min(70, partnerRetirementAge() ?? 65);
     if (!dirty.partnerCanadaYears && partnerAge != null) {
       $("partner-canada-years").value = String(residenceYearsFromAge(65));
+      clearFieldError($("partner-canada-years"));
     }
     if (!dirty.partnerCpp) {
       $("partner-cpp").value = moneyInput(estimateCpp(
@@ -669,9 +907,11 @@ function applySuggestions() {
         maxAnnualCpp(),
         cppCareerShare(partnerStopAge),
       ));
+      clearFieldError($("partner-cpp"));
     }
     if (!dirty.partnerOas) {
-      $("partner-oas").value = moneyInput(estimateOas(readMoney($("partner-canada-years").value), maxAnnualOas(65)));
+      $("partner-oas").value = moneyInput(estimateOas(safeInt("partner-canada-years", 0), maxAnnualOas(65)));
+      clearFieldError($("partner-oas"));
     }
   }
   const household = householdIncome();
@@ -679,17 +919,19 @@ function applySuggestions() {
     const amount = Math.round(household * rateFrom("retirement-replacement"));
     $("desired-income").value = String(amount);
     $("desired-income-slider").value = String(Math.min(300000, Math.max(0, amount)));
+    clearFieldError($("desired-income"));
   }
   if (!dirty.disabilityMonths) {
     $("disability-months").value = String(Math.round(incomeYearsChosen() * 12));
+    clearFieldError($("disability-months"));
   }
 }
 
 function retirementHorizon() {
   if (blank("client-age") || blank("retirement-age")) return { missing: true, years: 0 };
-  const currentAge = readMoney($("client-age").value);
-  const retirementAge = readMoney($("retirement-age").value);
-  if (currentAge < 0 || currentAge > 120 || retirementAge < 0 || retirementAge > 120) {
+  const currentAge = ageOrNull("client-age");
+  const retirementAge = retirementAgeValue();
+  if (currentAge == null || retirementAge == null) {
     return { invalid: true, years: 0 };
   }
   return { years: Math.max(0, retirementAge - currentAge), alreadyRetired: retirementAge <= currentAge };
@@ -697,8 +939,8 @@ function retirementHorizon() {
 
 function personTfsa(ageId) {
   if (blank(ageId)) return null;
-  const age = readMoney($(ageId).value);
-  if (age < 0 || age > 120) return { invalid: true, age };
+  const age = ageOrNull(ageId);
+  if (age == null) return { invalid: true, age: NaN };
   const earned = tfsaRoomEarned({
     age,
     taxYear: tfsaContributionLimit.taxYear,
@@ -717,7 +959,7 @@ function householdTfsa() {
 }
 
 function legacyGoal() {
-  return $("leave-legacy").checked ? readMoney($("legacy-amount").value) : 0;
+  return $("leave-legacy").checked ? safeMoney("legacy-amount") : 0;
 }
 
 function planSpanYears() {
@@ -831,30 +1073,30 @@ function deathTaxForNeedChart({
 function buildModel() {
   const { ages, invalid } = agesFromDom();
   const partner = hasPartner();
-  const personalCoverage = readMoney($("existing-coverage").value);
+  const personalCoverage = safeMoney("existing-coverage");
   const ownsCorporation = $("client-owns-corp").checked;
-  const corporateCoverage = ownsCorporation ? readMoney($("corporate-coverage").value) : 0;
+  const corporateCoverage = ownsCorporation ? safeMoney("corporate-coverage") : 0;
   const countCorporate = ownsCorporation && $("count-corporate").checked;
   const partnerOwnsCorporation = partner && $("partner-owns-corp").checked;
-  const partnerCorporateCoverage = partnerOwnsCorporation ? readMoney($("partner-corporate-coverage").value) : 0;
+  const partnerCorporateCoverage = partnerOwnsCorporation ? safeMoney("partner-corporate-coverage") : 0;
   const partnerCountCorporate = partnerOwnsCorporation && $("partner-count-corporate").checked;
   const accounts = registeredTotals();
-  const estateValue = readMoney($("estate-value").value);
+  const estateValue = safeMoney("estate-value");
   const probate = calculateProbate($("province").value, estateValue, {
     courtVerification: $("qc-verification").checked,
   });
-  const personalIncome = readMoney($("personal-income").value);
-  const partnerIncome = partner ? readMoney($("partner-income").value) : 0;
+  const personalIncome = safeMoney("personal-income");
+  const partnerIncome = partner ? safeMoney("partner-income") : 0;
   const province = $("province").value;
   const rollover = rolloverChosen();
   const savingsReturn = rateFrom("real-return");
   const inflation = inflationPercent();
-  const clientRrsp = readMoney($("rrsp-balance").value);
-  const clientNonReg = readMoney($("nonreg-balance").value);
-  const partnerRrsp = partner ? readMoney($("partner-rrsp-balance").value) : 0;
-  const partnerNonReg = partner ? readMoney($("partner-nonreg-balance").value) : 0;
-  const clientNonRegAcb = readMoney($("nonreg-acb").value);
-  const partnerNonRegAcb = partner ? readMoney($("partner-nonreg-acb").value) : 0;
+  const clientRrsp = safeMoney("rrsp-balance");
+  const clientNonReg = safeMoney("nonreg-balance");
+  const partnerRrsp = partner ? safeMoney("partner-rrsp-balance") : 0;
+  const partnerNonReg = partner ? safeMoney("partner-nonreg-balance") : 0;
+  const clientNonRegAcb = safeMoney("nonreg-acb");
+  const partnerNonRegAcb = partner ? safeMoney("partner-nonreg-acb") : 0;
   const deathTaxInput = {
     estate: estateValue,
     rollover,
@@ -884,10 +1126,10 @@ function buildModel() {
   const incomeYears = incomeYearsChosen();
   const sharedNeed = {
     dependantAges: ages,
-    independenceAge: readMoney($("independence-age").value),
-    educationPerDependant: readMoney($("education-amount").value),
-    debts: readMoney($("debts").value) + readMoney($("other-debts").value),
-    finalExpenses: readMoney($("final-expenses").value),
+    independenceAge: safeInt("independence-age", assumptions.dependantIndependenceAge),
+    educationPerDependant: safeMoney("education-amount"),
+    debts: safeMoney("debts") + safeMoney("other-debts"),
+    finalExpenses: safeMoney("final-expenses"),
     probateFee: probate.fee,
   };
   const clientAgeForNeed = ageOrNull("client-age");
@@ -898,7 +1140,7 @@ function buildModel() {
     replacementRatio,
     years: incomeYearsForAge(clientAgeForNeed),
     existingLifeInsurance: personalCoverage + (countCorporate ? corporateCoverage : 0),
-    assetsAtDeath: readMoney($("assets-at-death").value),
+    assetsAtDeath: safeMoney("assets-at-death"),
     deathTax: deathTaxBill.total,
   });
   const spouseLife = partner
@@ -907,12 +1149,12 @@ function buildModel() {
         personalIncome: partnerIncome,
         replacementRatio,
         years: incomeYearsForAge(partnerAgeForNeed),
-        existingLifeInsurance: readMoney($("partner-existing-coverage").value) + (partnerCountCorporate ? partnerCorporateCoverage : 0),
-        assetsAtDeath: readMoney($("assets-at-death").value),
+        existingLifeInsurance: safeMoney("partner-existing-coverage") + (partnerCountCorporate ? partnerCorporateCoverage : 0),
+        assetsAtDeath: safeMoney("assets-at-death"),
         deathTax: partnerDeathTaxBill.total,
       })
     : null;
-  const ciMonths = Math.max(0, readMoney($("ci-months").value));
+  const ciMonths = safeInt("ci-months", 0);
   const ciRatio = rateFrom("ci-ratio");
   const disabilityRatio = Math.min(DISABILITY_REPLACEMENT_CEILING, rateFrom("disability-ratio"));
   const clientDisabilityGross = disabilityMonthlyBenefit(personalIncome, disabilityRatio);
@@ -920,16 +1162,16 @@ function buildModel() {
   const clientCriticalGross = criticalIllnessLumpSum(personalIncome, ciRatio, ciMonths);
   const spouseCriticalGross = partner ? criticalIllnessLumpSum(partnerIncome, ciRatio, ciMonths) : 0;
   const protection = {
-    clientDisability: Math.max(0, clientDisabilityGross - readMoney($("existing-disability").value)),
-    spouseDisability: Math.max(0, spouseDisabilityGross - (partner ? readMoney($("partner-existing-disability").value) : 0)),
-    disabilityMonths: readMoney($("disability-months").value),
+    clientDisability: Math.max(0, clientDisabilityGross - safeMoney("existing-disability")),
+    spouseDisability: Math.max(0, spouseDisabilityGross - (partner ? safeMoney("partner-existing-disability") : 0)),
+    disabilityMonths: safeInt("disability-months", 0),
     disabilityRatio,
     ciMonths,
     ciRatio,
-    clientCritical: Math.max(0, clientCriticalGross - readMoney($("existing-ci").value)),
-    spouseCritical: Math.max(0, spouseCriticalGross - (partner ? readMoney($("partner-existing-ci").value) : 0)),
-    childLifeEach: readMoney($("child-life").value),
-    childCiEach: readMoney($("child-ci").value),
+    clientCritical: Math.max(0, clientCriticalGross - safeMoney("existing-ci")),
+    spouseCritical: Math.max(0, spouseCriticalGross - (partner ? safeMoney("partner-existing-ci") : 0)),
+    childLifeEach: safeMoney("child-life"),
+    childCiEach: safeMoney("child-ci"),
   };
 
   const horizon = retirementHorizon();
@@ -941,8 +1183,8 @@ function buildModel() {
     yearsOfWork: horizon.years || 0,
     taxYear: tfsaContributionLimit.taxYear,
     inflationRate: inflationPercent() / 100,
-    personalIncome: readMoney($("personal-income").value),
-    partnerIncome: partner ? readMoney($("partner-income").value) : 0,
+    personalIncome,
+    partnerIncome,
     hasPartner: partner,
     clientAge: ageOrNull("client-age"),
     partnerAge: partner ? ageOrNull("partner-age") : null,
@@ -961,9 +1203,9 @@ function buildModel() {
     retirementReturn: rateFrom("retirement-return"),
     otherReturn: rateFrom("other-return"),
     desiredIncomeToday: target.today,
-    tfsaAnnual: readMoney($("tfsa-contribution").value) * 12,
-    rrspAnnual: readMoney($("rrsp-contribution").value) * 12,
-    nonRegAnnual: readMoney($("nonreg-contribution").value) * 12,
+    tfsaAnnual: safeMoney("tfsa-contribution") * 12,
+    rrspAnnual: safeMoney("rrsp-contribution") * 12,
+    nonRegAnnual: safeMoney("nonreg-contribution") * 12,
     tfsaOpening: accounts.tfsaBalance,
     rrspOpening: accounts.rrspBalance,
     nonRegOpening: accounts.nonReg,
@@ -974,10 +1216,10 @@ function buildModel() {
     tfsaNewRoom: room.years.map((year) => (year.clientTfsa || 0) + (year.partnerTfsa || 0)),
     rrspNewRoom: room.years.map((year) => (year.clientRrsp || 0) + (year.partnerRrsp || 0)),
     province,
-    clientCppToday: readMoney($("cpp-annual").value),
-    clientOasToday: readMoney($("oas-annual").value),
-    partnerCppToday: partner ? readMoney($("partner-cpp").value) : 0,
-    partnerOasToday: partner ? readMoney($("partner-oas").value) : 0,
+    clientCppToday: safeMoney("cpp-annual"),
+    clientOasToday: safeMoney("oas-annual"),
+    partnerCppToday: partner ? safeMoney("partner-cpp") : 0,
+    partnerOasToday: partner ? safeMoney("partner-oas") : 0,
     partnerAge: partner ? ageOrNull("partner-age") : null,
     oasRecoveryThreshold: oasAmounts.recoveryThreshold,
     oasRecoveryRate: oasAmounts.recoveryTaxRate,
@@ -986,13 +1228,13 @@ function buildModel() {
     rollover,
     startYear: tfsaContributionLimit.taxYear,
   });
-  const corporateAcb = ownsCorporation ? readMoney($("corporate-acb").value) : 0;
+  const corporateAcb = ownsCorporation ? safeMoney("corporate-acb") : 0;
   const capitalDividend = Math.max(0, corporateCoverage - corporateAcb);
-  const partnerCorporateAcb = partnerOwnsCorporation ? readMoney($("partner-corporate-acb").value) : 0;
+  const partnerCorporateAcb = partnerOwnsCorporation ? safeMoney("partner-corporate-acb") : 0;
   const earlyAge = readMoney($("early-death-age").value);
   const clientAge = ageOrNull("client-age");
-  const planHouse = $("plan-house").checked && readMoney($("debts").value) <= 0;
-  const mortgageYears = readMoney($("mortgage-years").value);
+  const planHouse = $("plan-house").checked && safeMoney("debts") <= 0;
+  const mortgageYears = safeInt("mortgage-years", 0);
   const chartAge = clientAge ?? 0;
   const pathInput = {
     currentAge: chartAge,
@@ -1001,17 +1243,17 @@ function buildModel() {
     personalIncome,
     replacementRatio: rateFrom("replacement-ratio"),
     dependantAges: ages,
-    plannedChildren: Math.max(0, Math.round(readMoney($("planned-children").value))),
-    independenceAge: readMoney($("independence-age").value),
-    educationPerDependant: readMoney($("education-amount").value),
-    mortgage: readMoney($("debts").value),
+    plannedChildren: safeInt("planned-children", 0),
+    independenceAge: safeInt("independence-age", assumptions.dependantIndependenceAge),
+    educationPerDependant: safeMoney("education-amount"),
+    mortgage: safeMoney("debts"),
     mortgageYears,
-    otherDebts: readMoney($("other-debts").value),
-    futureMortgage: planHouse ? readMoney($("future-mortgage").value) : 0,
-    yearsUntilPurchase: planHouse ? readMoney($("years-until-purchase").value) : 0,
-    amortizationYears: planHouse ? readMoney($("future-amortization").value) || 25 : 0,
+    otherDebts: safeMoney("other-debts"),
+    futureMortgage: planHouse ? safeMoney("future-mortgage") : 0,
+    yearsUntilPurchase: planHouse ? safeInt("years-until-purchase", 0) : 0,
+    amortizationYears: planHouse ? safeInt("future-amortization", 25) || 25 : 0,
     mortgageRate: assumptions.mortgageRate,
-    finalExpenses: readMoney($("final-expenses").value),
+    finalExpenses: safeMoney("final-expenses"),
     probateFee: probate.fee,
     inflationPercent: inflation,
     taxAtYear: (elapsed) => deathTaxForNeedChart({
@@ -1022,7 +1264,7 @@ function buildModel() {
       rrsp: clientRrsp,
       nonReg: clientNonReg,
       nonRegAcb: clientNonRegAcb,
-      other: readMoney($("other-assets").value),
+      other: safeMoney("other-assets"),
       household: {
         rrsp: accounts.rrspBalance,
         nonReg: accounts.nonReg,
@@ -1030,7 +1272,7 @@ function buildModel() {
       },
     }),
     existingLifeInsurance: personalCoverage + (countCorporate ? corporateCoverage : 0),
-    assetsAtDeath: readMoney($("assets-at-death").value),
+    assetsAtDeath: safeMoney("assets-at-death"),
   };
   const needPath = projectLifeNeed(pathInput, chartUntil(clientAge));
   const partnerAge = partner ? ageOrNull("partner-age") : null;
@@ -1048,14 +1290,14 @@ function buildModel() {
           rrsp: partnerRrsp,
           nonReg: partnerNonReg,
           nonRegAcb: partnerNonRegAcb,
-          other: readMoney($("partner-other-assets").value),
+          other: safeMoney("partner-other-assets"),
           household: {
             rrsp: accounts.rrspBalance,
             nonReg: accounts.nonReg,
             other: accounts.other,
           },
         }),
-        existingLifeInsurance: readMoney($("partner-existing-coverage").value) + (partnerCountCorporate ? partnerCorporateCoverage : 0),
+        existingLifeInsurance: safeMoney("partner-existing-coverage") + (partnerCountCorporate ? partnerCorporateCoverage : 0),
       }, chartUntil(partnerAge, "partner-death-age"))
     : null;
 
@@ -1187,7 +1429,7 @@ function renderTfsaBreakdown(tfsa) {
 
 function describeTfsa(person, label) {
   if (!person) return `${label}: age not entered, so lifetime room is not added up.`;
-  if (person.invalid) return `${label}: enter an age from 0 to 120 before adding up TFSA room.`;
+  if (person.invalid) return `${label}: enter an age from 0 to 150 before adding up TFSA room.`;
   if (!person.years.length) {
     return `${label} is ${person.age}. TFSA room starts the year a person turns ${tfsaContributionLimit.eligibilityAge}, which is after ${person.taxYear}, so room available now is $0.`;
   }
@@ -1219,9 +1461,9 @@ function incomeReplacementLines(model) {
 }
 
 function guaranteedInsurabilitySentence() {
-  if (!$("plan-house").checked || readMoney($("debts").value) > 0) return "";
-  const amount = readMoney($("future-mortgage").value);
-  const years = readMoney($("years-until-purchase").value);
+  if (!$("plan-house").checked || safeMoney("debts") > 0) return "";
+  const amount = safeMoney("future-mortgage");
+  const years = safeInt("years-until-purchase", 0);
   const timing = years > 0 ? ` in ${Math.round(years)} years` : "";
   const mortgage = amount > 0 ? ` A mortgage of ${formatDollars(amount)} is expected${timing}.` : "";
   const lives = hasPartner() ? `${personName()} and ${partnerName()}` : personName();
@@ -1265,7 +1507,7 @@ function deathTaxPiece(name, bill) {
 }
 
 function deathTaxSentence(model) {
-  const estate = readMoney($("estate-value").value);
+  const estate = safeMoney("estate-value");
   const parts = [
     `${model.probate.name} probate fee on ${formatDollars(estate)} expected to go through the estate: ${formatDollars(model.probate.fee)}. ${model.probate.note}`,
     deathTaxPiece(personName(), model.deathTaxBill),
@@ -1292,7 +1534,7 @@ function deathTaxSentence(model) {
     parts.push("No corporation is marked as owning life insurance on this life.");
   }
   if (hasPartner()) {
-    parts.push(`Personal coverage on ${partnerName()} is ${formatDollars(readMoney($("partner-existing-coverage").value))}. It reduces ${partnerName()}'s life insurance gap only.`);
+    parts.push(`Personal coverage on ${partnerName()} is ${formatDollars(safeMoney("partner-existing-coverage"))}. It reduces ${partnerName()}'s life insurance gap only.`);
     if ($("partner-owns-corp").checked) {
       const counted = model.partnerCountCorporate
         ? `It is counted in ${partnerName()}'s life insurance gap.`
@@ -1351,7 +1593,7 @@ function render() {
   $("planned-children-text").textContent = dependantCount() > 0
     ? "How many more children are in the plan?"
     : "How many children do you hope to have?";
-  const noMortgage = readMoney($("debts").value) <= 0;
+  const noMortgage = safeMoney("debts") <= 0;
   $("child-coverage").classList.toggle("hidden", dependantCount() === 0);
   $("child-recommendations").classList.toggle("hidden", dependantCount() === 0);
   $("house-plan").classList.toggle("hidden", !noMortgage);
@@ -1404,7 +1646,17 @@ function render() {
   renderProtection(model);
 
   const notes = [];
-  if (model.invalidAges) notes.push("Enter dependant ages from 0 to 120.");
+  const invalidCount = activeInvalidCount();
+  const validationSummary = $("validation-summary");
+  if (validationSummary) {
+    validationSummary.classList.toggle("hidden", invalidCount === 0);
+    validationSummary.textContent = invalidCount === 0
+      ? ""
+      : (invalidCount === 1
+          ? "1 field has an invalid entry highlighted in red. Fix it so every number is included in the plan."
+          : `${invalidCount} fields have invalid entries highlighted in red. Fix them so every number is included in the plan.`);
+  }
+  if (model.invalidAges) notes.push("Enter dependant ages from 0 to 150.");
   if (blank("personal-income")) notes.push("Personal income is blank, so it is counted as zero.");
   if (model.life.capitalNeed === 0 && model.life.offsets > 0 && model.life.grossNeed > 0) {
     notes.push(`Existing coverage and assets cover the full life insurance need of ${formatDollars(model.life.grossNeed)}, so the gap is $0.`);
@@ -1447,13 +1699,14 @@ function render() {
     if (clawed) {
       notes.push(`From age ${clawed.age}, OAS is reduced by the recovery tax, ${formatDollars(clawed.oasRecovery)} that year. The income counted is CPP, OAS, RRSP withdrawals, and the taxable gain on non-registered and other withdrawals. TFSA withdrawals are not included.`);
     }
-    if (!blank("retirement-age") && readMoney($("retirement-age").value) < 60 && readMoney($("cpp-annual").value) > 0) {
+    const retAge = retirementAgeValue();
+    if (retAge != null && retAge < 60 && safeMoney("cpp-annual") > 0) {
       notes.push("CPP starts at 60. Until then, the income from the accounts does not subtract it.");
     }
-    if (!blank("retirement-age") && readMoney($("retirement-age").value) < 65 && readMoney($("oas-annual").value) > 0) {
+    if (retAge != null && retAge < 65 && safeMoney("oas-annual") > 0) {
       notes.push("OAS starts at 65. Until then, the income from the accounts does not subtract it.");
     }
-    if (!blank("cpp-annual") && !blank("retirement-age") && readMoney($("retirement-age").value) !== 65) {
+    if (!blank("cpp-annual") && retAge != null && retAge !== 65) {
       notes.push("CPP is the amount you entered. The maximum button is the age-65 maximum, before an early or late start.");
     }
   }
@@ -1709,7 +1962,7 @@ function drawErosionChart({ root, points, sentence }) {
 function renderIncomeErosion(model) {
   const root = $("income-erosion");
   const note = $("income-erosion-note");
-  const amount = readMoney($("desired-income").value);
+  const amount = safeMoney("desired-income");
   const currentAge = ageOrNull("client-age");
   const years = model.horizon.years || 0;
   if (model.horizon.missing || model.horizon.invalid || currentAge == null || years < 1) {
@@ -2109,6 +2362,7 @@ function resetSession() {
   const advisorName = $("advisor-name").value;
   const advisorFirm = $("advisor-firm").value;
   $("worksheet").reset();
+  clearAllFieldErrors();
   Object.keys(dirty).forEach((key) => { dirty[key] = false; });
   fillDefaults();
   $("advisor-name").value = advisorName.trim() || DEFAULT_ADVISOR.name;
@@ -2324,32 +2578,59 @@ function markDirty(target) {
 
 function syncInflation(target) {
   if (!target) return;
-  if (target.id === "inflation-slider") $("inflation-rate").value = target.value;
+  if (target.id === "inflation-slider") {
+    $("inflation-rate").value = target.value;
+    validateField($("inflation-rate"));
+  }
   if (target.id === "inflation-rate") {
-    const value = readMoney(target.value);
-    $("inflation-slider").value = String(Math.min(8, Math.max(0, value)));
+    const res = validateValue(target.value, FIELD_RULES["inflation-rate"]);
+    if (res.valid && res.value != null) {
+      $("inflation-slider").value = String(Math.min(8, Math.max(0, res.value)));
+    }
   }
 }
 
 function syncIncomeYears(target) {
   if (!target) return;
-  if (target.id === "income-years-slider") $("income-years").value = target.value;
+  if (target.id === "income-years-slider") {
+    $("income-years").value = target.value;
+    validateField($("income-years"));
+  }
   if (target.id === "income-years") {
-    $("income-years-slider").value = String(Math.min(40, Math.max(0, readMoney(target.value))));
+    const res = validateValue(target.value, FIELD_RULES["income-years"]);
+    if (res.valid && res.value != null) {
+      $("income-years-slider").value = String(Math.min(40, Math.max(0, res.value)));
+    }
   }
-  if (target.id === "ci-months-slider") $("ci-months").value = target.value;
+  if (target.id === "ci-months-slider") {
+    $("ci-months").value = target.value;
+    validateField($("ci-months"));
+  }
   if (target.id === "ci-months") {
-    $("ci-months-slider").value = String(Math.min(36, Math.max(0, readMoney(target.value))));
+    const res = validateValue(target.value, FIELD_RULES["ci-months"]);
+    if (res.valid && res.value != null) {
+      $("ci-months-slider").value = String(Math.min(36, Math.max(0, res.value)));
+    }
   }
-  if (target.id === "ci-ratio-slider") $("ci-ratio").value = target.value;
+  if (target.id === "ci-ratio-slider") {
+    $("ci-ratio").value = target.value;
+    validateField($("ci-ratio"));
+  }
   if (target.id === "ci-ratio") {
-    $("ci-ratio-slider").value = String(Math.min(100, Math.max(0, readMoney(target.value))));
+    const res = validateValue(target.value, FIELD_RULES["ci-ratio"]);
+    if (res.valid && res.value != null) {
+      $("ci-ratio-slider").value = String(Math.min(100, Math.max(0, res.value)));
+    }
   }
-  if (target.id === "disability-ratio-slider") $("disability-ratio").value = target.value;
+  if (target.id === "disability-ratio-slider") {
+    $("disability-ratio").value = target.value;
+    validateField($("disability-ratio"));
+  }
   if (target.id === "disability-ratio") {
-    const capped = Math.min(DISABILITY_CAP_PERCENT, Math.max(0, readMoney(target.value)));
-    if (readMoney(target.value) > DISABILITY_CAP_PERCENT) target.value = String(capped);
-    $("disability-ratio-slider").value = String(capped);
+    const res = validateValue(target.value, FIELD_RULES["disability-ratio"]);
+    if (res.valid && res.value != null) {
+      $("disability-ratio-slider").value = String(Math.min(DISABILITY_CAP_PERCENT, Math.max(0, res.value)));
+    }
   }
 }
 
@@ -2365,8 +2646,16 @@ function syncReturn(target) {
     ["nonreg-contribution-slider", "nonreg-contribution", 10000],
   ];
   for (const [sliderId, inputId, max] of pairs) {
-    if (target.id === sliderId) $(inputId).value = target.value;
-    if (target.id === inputId) $(sliderId).value = String(Math.min(max, Math.max(0, readMoney(target.value))));
+    if (target.id === sliderId) {
+      $(inputId).value = target.value;
+      validateField($(inputId));
+    }
+    if (target.id === inputId) {
+      const res = validateValue(target.value, FIELD_RULES[inputId]);
+      if (res.valid && res.value != null) {
+        $(sliderId).value = String(Math.min(max, Math.max(0, res.value)));
+      }
+    }
   }
 }
 
@@ -2374,10 +2663,12 @@ function setReturnsFromProfile(profile, { saving = true, retirement = true } = {
   if (saving) {
     $("real-return").value = String(profile.saving);
     $("real-return-slider").value = String(profile.saving);
+    validateField($("real-return"));
   }
   if (retirement) {
     $("retirement-return").value = String(profile.retirement);
     $("retirement-return-slider").value = String(profile.retirement);
+    validateField($("retirement-return"));
   }
 }
 
@@ -2405,8 +2696,9 @@ function syncInvestorProfile(target) {
     const chosen = investorProfiles.profileByKey(target.value);
     if (chosen) setReturnsFromProfile(chosen);
   } else if (target.id === "real-return" || target.id === "real-return-slider") {
-    if ($("real-return").value.trim() === "") return;
-    const matched = investorProfiles.profileForReturn(readMoney($("real-return").value));
+    const res = validateValue($("real-return").value, FIELD_RULES["real-return"]);
+    if (!res.valid || res.empty) return;
+    const matched = investorProfiles.profileForReturn(res.value);
     if (matched) $("investor-profile").value = matched.key;
   } else {
     return;
@@ -2553,6 +2845,7 @@ async function applyPrefillFromUrl() {
     .filter((id) => params.has(id))
     .forEach((id) => syncReturn($(id)));
 
+  validateAllFields();
   return true;
 }
 
@@ -2592,6 +2885,7 @@ async function init() {
   render();
 
   $("worksheet").addEventListener("input", (event) => {
+    validateField(event.target);
     syncInflation(event.target);
     syncReturn(event.target);
     syncInvestorProfile(event.target);
@@ -2599,26 +2893,34 @@ async function init() {
     markDirty(event.target);
     render();
   });
+  $("worksheet").addEventListener("change", (event) => {
+    validateField(event.target);
+    render();
+  });
   $("worksheet").addEventListener("submit", (event) => event.preventDefault());
 
   $("use-max-cpp").addEventListener("click", () => {
     dirty.cpp = true;
     $("cpp-annual").value = moneyInput(maxAnnualCpp());
+    validateField($("cpp-annual"));
     render();
   });
   $("use-max-oas").addEventListener("click", () => {
     dirty.oas = true;
     $("oas-annual").value = moneyInput(maxAnnualOas(65));
+    validateField($("oas-annual"));
     render();
   });
   $("use-max-partner-cpp").addEventListener("click", () => {
     dirty.partnerCpp = true;
     $("partner-cpp").value = moneyInput(maxAnnualCpp());
+    validateField($("partner-cpp"));
     render();
   });
   $("use-max-partner-oas").addEventListener("click", () => {
     dirty.partnerOas = true;
     $("partner-oas").value = moneyInput(maxAnnualOas(65));
+    validateField($("partner-oas"));
     render();
   });
   $("sample-case").addEventListener("click", loadSample);

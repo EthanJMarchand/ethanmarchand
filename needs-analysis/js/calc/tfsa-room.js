@@ -12,7 +12,7 @@ export function tfsaRoomEarned({
   eligibilityAge = 18,
 }) {
   const wholeAge = Math.floor(age);
-  if (!Number.isFinite(wholeAge) || wholeAge < 0 || wholeAge > 120) {
+  if (!Number.isFinite(wholeAge) || wholeAge < 0 || wholeAge > 150) {
     return { age: wholeAge, firstYear: null, turned18: null, years: [], total: 0, taxYear };
   }
 
